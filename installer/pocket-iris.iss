@@ -178,3 +178,5 @@ begin
     (CompareText(Command, '"' + ExpandConstant('{app}\app\LayoutFixer.exe') + '"') = 0) then
     RegDeleteValue(HKCU, RunKey, 'LayoutFixer');
 end;
+
+#include "..\busy-garden\installer\progress.iss"

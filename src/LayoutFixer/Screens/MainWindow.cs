@@ -16,6 +16,7 @@ internal sealed class MainWindow : BusyGardenWindow
     private readonly ListBox sections = new();
     private readonly Grid pages = new() { Margin = new Thickness(22, 18, 14, 18) };
     private readonly UpdatePage updates = new();
+    private readonly FeedbackPage feedback = new();
     private readonly Ellipse dot = new() { Width = 8, Height = 8, Margin = new Thickness(8, 0, 0, 0) };
     private readonly List<Action> shows = [];
     private readonly Button reset = TablePage.Button("reset.title");
@@ -34,13 +35,12 @@ internal sealed class MainWindow : BusyGardenWindow
         sections.SelectionChanged += (_, e) => { if (e.Source == sections) Turn(); };
 
         var services = app.Services;
-        updates.Connect(new UpdateSource(services.App, services.Checker)
+        updates.Connect(services.Source with
         {
-            Download = services.Download, Install = services.Install,
+            Report = words => { Section = pages.Children.IndexOf(feedback); feedback.Problem(words); },
             Daily = () => Settings.CheckUpdates, DailyChosen = on => { Settings.CheckUpdates = on; Settings.Save(); },
         });
         updates.Checked += services.Told;
-        var feedback = new FeedbackPage();
         Keep(() => feedback.Connect(services.Feedback, Speech.Text("feedback.journal")));
 
         Moves.SetPages(pages, true);
@@ -99,6 +99,13 @@ internal sealed class MainWindow : BusyGardenWindow
 
     /// <summary>The program ends: a download stops and goes on next time.</summary>
     internal void Stop() => updates.Stop();
+
+    /// <summary>The last update was not installed: says why and offers a report.</summary>
+    internal void UpdateFailed(string problem)
+    {
+        Section = pages.Children.IndexOf(updates);
+        updates.Failed(problem);
+    }
 
     internal void AskToReset() => reset.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
 

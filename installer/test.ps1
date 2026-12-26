@@ -22,7 +22,7 @@ $names = 'Busy Iris', (-join [char[]](0x418, 0x440, 0x438, 0x441)) # The languag
 $oldData = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = "$work\data"
 $demoData = "$env:LOCALAPPDATA\LayoutFixer\demo"
-$window = $worker = $null
+$window = $worker = $stranger = $second = $null
 # With the UTF-8 code page Windows PowerShell starts the input of every program with a byte order mark.
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
 
@@ -67,7 +67,28 @@ function Test-Memory($Process) {
     }
     Check ($most -le 1.1 * $first) ('memory at rest: the most is {0:+0.0;-0.0;0.0} % in ten minutes' -f (100 * ($most / $first - 1)))
 }
+function Get-Journal { Get-Content "$demoData\events.jsonl" -Raw -Encoding UTF8 }
 function Start-Iris { $process = Start-Process $exe '--demo' -PassThru; $null = $process.Handle; Wait-Window $process 'the program is on the screen'; $process }
+# As UpdateInstall of the common code does it.
+function Start-Worker($Parent) {
+    $file = "$work\update.exe"
+    Copy-Item -LiteralPath $next -Destination $file -Force
+    $start = New-Object Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $start.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$app\installer\update.ps1`""
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
+    $values = @{ FILE = $file; HASH = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash; ROOT = $app; PARENT = "$($Parent.Id)"; PARENT_EXE = $exe
+        RECEIPT = $receipt; TAG = "v$(Get-Version $next)"; DEMO = '1'; EXTRA = "/PROGRESS=`"$progress`" /LOG=`"$([IO.Path]::ChangeExtension($receipt, '.log'))`"" }
+    foreach ($name in $values.Keys) { $start.EnvironmentVariables["APP_UPDATE_$name"] = $values[$name] }
+    [Diagnostics.Process]::Start($start)
+}
+function Find-Iris($Except) {
+    foreach ($i in 1..80) {
+        $found = Get-CimInstance Win32_Process -Filter "Name='LayoutFixer.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.ProcessId -ne $Except } | Select-Object -First 1
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 500
+    }
+}
 function Read-Worker { $line = $worker.StandardOutput.ReadLineAsync(); if (-not $line.Wait(60000)) { throw 'The updater did not answer' }; $line.Result }
 
 [void](New-Item "$demoData\updates" -ItemType Directory -Force)
@@ -124,19 +145,12 @@ try {
 
     # The way of the button in the updates window, without downloading.
     $window = Start-Iris
-    $file = "$work\update.exe"
-    Copy-Item -LiteralPath $next -Destination $file
     $digest = [Security.Cryptography.SHA256]::Create()
     $id = [BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($app.ToUpperInvariant()))).Replace('-', '')
     $receipt = "$demoData\updates\result-$id.txt"
-    $start = New-Object Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $start.Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$app\installer\update.ps1`""
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
-    $values = @{ FILE = $file; HASH = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash; ROOT = $app; PARENT = "$($window.Id)"; PARENT_EXE = $exe
-        RECEIPT = $receipt; TAG = "v$(Get-Version $next)"; DEMO = '1' }
-    foreach ($name in $values.Keys) { $start.EnvironmentVariables["APP_UPDATE_$name"] = $values[$name] }
-    $worker = [Diagnostics.Process]::Start($start)
+    $progress = [IO.Path]::ChangeExtension($receipt, '.progress')
+    $quiet = (Get-Content "$app\installer\update.ps1" -Raw) -match 'APP_UPDATE_EXTRA' # Up to 0.9 the script of the program itself showed the installer.
+    $worker = Start-Worker $window
     Check ((Read-Worker) -eq 'READY') 'the updater has checked the installer'
     $worker.StandardInput.WriteLine('GO')
     Check ((Read-Worker) -eq 'GO') 'the updater remembers what it is doing'
@@ -146,12 +160,21 @@ try {
     Check (-not $worker.HasExited -and (Test-Path "$app\app\old-module.dll")) 'it waits for the program to leave'
     $oldId = $window.Id
     Leave $window 'the program leaves'
-    Check ($worker.WaitForExit(180000)) 'the update finishes'
-    foreach ($i in 1..80) {
-        $new = Get-CimInstance Win32_Process -Filter "Name='LayoutFixer.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.ProcessId -ne $oldId } | Select-Object -First 1
-        if ($new) { break }
-        Start-Sleep -Milliseconds 500
+    $shares = @()
+    $seen = @()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $worker.HasExited -and $clock.Elapsed.TotalSeconds -lt 180) {
+        try { $shares += [int][IO.File]::ReadAllText($progress) } catch { } # Not there yet, or it is being written.
+        $seen += Get-Process update, update.tmp -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }
+        Start-Sleep -Milliseconds 30
     }
+    Check $worker.HasExited 'the update finishes'
+    if ($quiet) {
+        $shares = @($shares | Select-Object -Unique)
+        Check ($shares.Count -gt 3 -and $shares[-1] -gt 90) "the installer tells how much is done: $($shares -join ' ')"
+        Check (-not $seen) 'and no window of it is seen'
+    }
+    $new = Find-Iris $oldId
     Check ($new -and $new.CommandLine -match '--updated --demo') 'the new program is started'
     $window = Get-Process -Id $new.ProcessId
     $null = $window.Handle
@@ -164,6 +187,45 @@ try {
     Check ($links.Count -eq 2 -and -not (Test-Path "$menu\Pocket Iris")) 'the shortcuts have the new name and no doubles'
     Check ((Get-Content "$demoData\settings.json" -Raw) -match '"HotkeyVk":\s*120') 'settings are kept'
     Check ((Get-ItemProperty $runKey).LayoutFixer -eq "`"$exe`"") 'the choice about Windows start is kept'
+
+    # The first copy hangs: the second waits for its answer, says so and leaves the first alone.
+    $native = Add-Type -PassThru -Name Native -Namespace Iris -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);'
+    [void]$native::NtSuspendProcess($window.Handle)
+    $second = Start-Process $exe '--demo' -PassThru
+    $null = $second.Handle
+    Start-Sleep 5
+    $second.Refresh()
+    Check (-not $second.HasExited -and $second.MainWindowHandle -eq [IntPtr]::Zero) 'a second start waits for the answer of the first'
+    Wait-Window $second 'without an answer it shows its own window'
+    [void]$native::NtResumeProcess($window.Handle)
+    [void]$second.CloseMainWindow()
+    Check ($second.WaitForExit(15000)) 'and closes'
+    Check ((Get-Journal) -match 'NotResponding') 'the journal tells about the copy that hung'
+    $second = Start-Process $exe '--demo' -PassThru
+    $null = $second.Handle
+    Check ($second.WaitForExit(10000)) 'when the first answers again, a second start does not stay'
+
+    # An update that fails: a stranger from the folder of the program runs, so the installer refuses. The program opens again and tells about it.
+    Copy-Item "$env:SystemRoot\System32\ping.exe" "$app\app\stranger.exe"
+    $stranger = Start-Process "$app\app\stranger.exe" '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
+    $worker = Start-Worker $window
+    [void](Read-Worker)
+    $worker.StandardInput.WriteLine('GO')
+    [void](Read-Worker)
+    $worker.StandardInput.WriteLine('EXIT')
+    $worker.StandardInput.Close()
+    $oldId = $window.Id
+    Leave $window 'it leaves for an update that will fail'
+    Check ($worker.WaitForExit(180000)) 'the failed update finishes'
+    $stranger.Kill()
+    [void]$stranger.WaitForExit(10000)
+    $new = Find-Iris $oldId
+    Check ($new -and $new.CommandLine -notmatch '--updated') 'after a failure the program is opened again'
+    $window = Get-Process -Id $new.ProcessId
+    $null = $window.Handle
+    Wait-Window $window 'and tells about it in a window'
+    $last = (Get-Journal) -split "`n" | Where-Object { $_ -match '"operation":"update_install"' } | Select-Object -Last 1
+    Check ($last -match '"status":"failed"' -and $last -match 'OtherCopy' -and $last -notmatch [regex]::Escape($env:USERNAME)) 'the journal has the story of the installer without names'
     Leave $window 'it leaves'
 
     Check ((Run "$app\unins000.exe" @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')) -eq 0) 'uninstalls'
@@ -180,6 +242,6 @@ catch {
 }
 finally {
     if ($worker -and -not $worker.HasExited) { try { $worker.StandardInput.Close() } catch { } }
-    if ($window -and -not $window.HasExited) { $window.Kill() }
+    foreach ($one in $stranger, $second, $window) { if ($one -and -not $one.HasExited) { $one.Kill() } }
     $env:LOCALAPPDATA = $oldData
 }

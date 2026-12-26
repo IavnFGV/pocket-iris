@@ -70,6 +70,22 @@ public sealed class WindowTests(Screen screen)
         Assert.False(window.IsVisible);
     });
 
+    [OnGitHubFact]
+    public void FailedUpdateLeadsToTheReport() => screen.Run(app =>
+    {
+        const string why = "Не удалось";
+        var window = Pictures.Aside(new MainWindow(app));
+        window.UpdateFailed(why);
+        Settle();
+        Assert.Contains(why, Texts(window));
+        var report = Inside<Button>(window).Single(button => button.IsVisible && button.Name == "ReportButton");
+        report.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Settle();
+        Assert.False(report.IsVisible);
+        Assert.Contains(Inside<TextBox>(window), box => box.IsVisible && box.Text == why);
+        window.CloseForGood();
+    });
+
     private static HashSet<string> Texts(DependencyObject root)
     {
         var found = new HashSet<string>();
