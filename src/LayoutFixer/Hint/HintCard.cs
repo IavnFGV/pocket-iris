@@ -29,7 +29,7 @@ internal sealed class HintCard
         this.density = density;
         (petals, heart) = Of(flower);
         (this.before, this.after) = (Short(before), Short(after));
-        this.note = Text(note, "NoteSize", 13, "Muted");
+        this.note = Text(note, "NoteSize", "Muted");
         (beforeWidths, afterWidths) = (Widths(this.before), Widths(this.after));
         Size = new(Math.Ceiling(Left + Math.Max(Math.Max(beforeWidths[^1], afterWidths[^1]), this.note.Width) + 16), Row);
     }
@@ -40,7 +40,7 @@ internal sealed class HintCard
         this.density = density;
         (petals, heart) = Of(flower);
         (before, after, beforeWidths, afterWidths) = ("", "", [0], [0]);
-        this.message = Text(message, "TextSize", 15, "Ink");
+        this.message = Text(message, "TextSize", "Ink");
         this.message.MaxTextWidth = 320;
         Size = new(Math.Ceiling(Left + this.message.Width + 16), Math.Max(Row, Math.Ceiling(this.message.Height) + 24));
     }
@@ -82,7 +82,7 @@ internal sealed class HintCard
         void Part(string text, double x, double from, double to)
         {
             if (text == "" || to <= from) return;
-            var line = Text(text, "TextSize", 15, "Ink");
+            var line = Text(text, "TextSize", "Ink");
             canvas.PushClip(new RectangleGeometry(new Rect(from, 0, to - from, Size.Height)));
             canvas.DrawText(line, new Point(x, Middle - line.Height / 2));
             canvas.Pop();
@@ -97,7 +97,7 @@ internal sealed class HintCard
     }
 
     private double[] Widths(string text) =>
-        [.. Enumerable.Range(0, text.Length + 1).Select(n => n == 0 ? 0 : Text(text[..n], "TextSize", 15, "Ink").WidthIncludingTrailingWhitespace)];
+        [.. Enumerable.Range(0, text.Length + 1).Select(n => n == 0 ? 0 : Text(text[..n], "TextSize", "Ink").WidthIncludingTrailingWhitespace)];
 
     /// <summary>One line: breaks become spaces, a long text is cut.</summary>
     internal static string Short(string text, int longest = Longest)
@@ -106,7 +106,7 @@ internal sealed class HintCard
         return line.Length > longest ? line[..longest] + "…" : line;
     }
 
-    private FormattedText Text(string text, string size, double usual, string brush) => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-        new Typeface(Application.Current?.TryFindResource("TextFont") as FontFamily ?? SystemFonts.MessageFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
-        Application.Current?.TryFindResource(size) is double value ? value : usual, SceneLayer.BrushFor(brush), density);
+    private FormattedText Text(string text, string size, string brush) => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+        new Typeface((FontFamily)Application.Current.FindResource("TextFont"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+        (double)Application.Current.FindResource(size), SceneLayer.BrushFor(brush), density);
 }
