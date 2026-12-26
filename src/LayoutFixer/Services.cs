@@ -1,7 +1,8 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using BusyGarden.Support;
+using BusyGarden.Wpf;
+using BusyGarden.Wpf.Pages;
 
 namespace LayoutFixer;
 
@@ -20,8 +21,11 @@ internal sealed class Services : IDisposable
     /// <summary>It has become known whether there is a new version.</summary>
     internal event Action? Checked;
 
-    /// <param name="daily">Whether the user lets it look for a new version by itself.</param>
-    internal Services(bool demo, Func<bool> daily)
+    /// <summary>Whether the user lets it look for a new version by itself.</summary>
+    internal Func<bool> Daily { get; set; } = () => true;
+
+    /// <summary>Made before anything else, so that a failure has where to be written.</summary>
+    internal Services(bool demo)
     {
         var folder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         App = AppInfo.From(typeof(Services).Assembly, "pocket-iris", "IavnFGV/pocket-iris", "PocketIris", AppFolder.Path, "{6E0B7C52-3F0E-4C57-9B1B-6C7D5A3E4F18}") with
@@ -32,12 +36,29 @@ internal sealed class Services : IDisposable
         };
         journal = new Journal(App);
         Checker = new UpdateChecker(App);
-        schedule = new UpdateSchedule(Checker, daily);
+        schedule = new UpdateSchedule(Checker, () => Daily());
         schedule.Checked += Told;
         Download = new UpdateDownload(App, journal);
         Install = new UpdateInstall(App, journal, demo);
         Feedback = new Feedback(App, journal);
     }
+
+    internal UpdateSource Source => new(App, Checker) { Download = Download, Install = Install, Installing = Gathering.Movie };
+
+    /// <summary>An error that nobody has caught gets into the journal, and another copy talks to the user.</summary>
+    internal void WatchFailures(bool restart) => Crash.Watch(journal, restart ? Crash.Restart : null);
+
+    /// <summary>After a failure, or when the copy that runs does not answer: only the way to a new version and to the developer.</summary>
+    internal int Rescue(bool hung)
+    {
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };
+        Speech.Load(typeof(Services).Assembly);
+        Theme.Attach(app, "iris");
+        return app.Run(new RescueWindow(Speech.Text("iris.name"), Source, Feedback, Speech.Text("feedback.journal"), hung));
+    }
+
+    /// <summary>A second start: the first copy has not answered.</summary>
+    internal void LogHung() => journal.Add(new JournalEvent(Guid.NewGuid().ToString(), "failed", "start", new EventError("NotResponding", null, null)));
 
     internal bool HasUpdate => Checker.State == UpdateState.Available;
 
@@ -61,10 +82,6 @@ internal sealed class Services : IDisposable
     }
 
     /// <summary>The kind of the error and the place in the code. Its message may hold a text or a path of the user.</summary>
-    internal void Log(string operation, Exception error)
-    {
-        var places = new StackTrace(error).GetFrames().Select(frame => frame.GetMethod()).Where(method => method != null)
-            .Select(method => $"   at {method!.DeclaringType?.FullName}.{method.Name}");
-        journal.Add(new JournalEvent(Guid.NewGuid().ToString(), "failed", operation, new EventError(error.GetType().FullName, null, string.Join("\n", places))));
-    }
+    internal void Log(string operation, Exception error) =>
+        journal.Add(new JournalEvent(Guid.NewGuid().ToString(), "failed", operation, Crash.Describe(error)));
 }

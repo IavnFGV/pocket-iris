@@ -82,12 +82,47 @@ internal static class Pictures
                 Save(text, Path.Combine(folder, $"narrow-text-{name}.png"));
                 text.CloseForGood();
                 Before(flower, Path.Combine(folder, $"readme-hint-{name}.png"));
+                Moments(flower, Path.Combine(folder, $"update-{name}.png"));
                 app.Fill();
                 foreach (var (part, moment) in new[] { ("start", .3), ("middle", 1.0), ("back", 1.85), ("end", 10.0) })
                     Card(new HintCard(flower, "ghbdtn", "привет", Speech.Text("hint.paste"), 2), moment, Path.Combine(folder, $"hint-{part}-{name}.png"));
                 Card(new HintCard(flower, App.Question("ghbdtn", Speech.Text("hint.nothing-selected"), Speech.Text("hint.correct-clipboard")), 2), null, Path.Combine(folder, $"hint-question-{name}.png"));
                 Card(new HintCard(flower, Speech.Text("hint.select-or-copy", app.Settings.HotkeyDisplayName()), 2), null, Path.Combine(folder, $"hint-words-{name}.png"));
             }
+    }
+
+    /// <summary>The pictures of an update moment by moment: the download by the common code, under it the installation of our own.</summary>
+    private static void Moments(Flower flower, string file)
+    {
+        const double side = 144, gap = 12, row = side + 40;
+        var picture = new DrawingVisual();
+        double[] shares = [0, .25, .5, .75, 1];
+        var count = flower.RaysFor(side);
+        var lap = Timings.Get("lap").Seconds;
+        var size = new Size(7 * (side + gap) + gap, 2 * row + gap);
+        using (var canvas = picture.RenderOpen())
+        {
+            canvas.DrawRectangle(SceneLayer.BrushFor("Raised"), null, new Rect(size));
+            RayStroke[] Loading(double share, double time) => FlowerLife.Of(flower).Loading(flower, count, new(1, 1, share, LanternDownload.Ring) { Time = time * lap })!;
+            for (var i = 0; i < shares.Length; i++)
+            {
+                Moment(i, 0, Loading(shares[i], i * .3), $"{shares[i]:P0}");
+                Moment(i, 1, Gathering.Frame(flower, shares[i]), $"{shares[i]:P0}");
+            }
+            for (var i = 0; i < 2; i++) Moment(5 + i, 1, Gathering.Wait(flower, .25 + .5 * i), "…");
+
+            void Moment(int column, int line, RayStroke[] rays, string words)
+            {
+                var box = new Rect(gap + column * (side + gap), gap + line * row, side, side);
+                canvas.PushClip(new RectangleGeometry(box)); // As in the window of the installation.
+                Gathering.Draw(canvas, box, rays);
+                canvas.Pop();
+                var text = new FormattedText(words, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(BusyGarden.Wpf.Fonts.Text, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+                    (double)Application.Current.FindResource("NoteSize"), SceneLayer.BrushFor("Muted"), 2);
+                canvas.DrawText(text, new Point(box.X + (side - text.Width) / 2, box.Bottom + 4));
+            }
+        }
+        Save(picture, size, file);
     }
 
     /// <summary>The large flower of the README. Bright colors: it is seen on a light and on a dark page.</summary>

@@ -9,19 +9,19 @@ using BusyGarden.Wpf;
 namespace LayoutFixer;
 
 /// <summary>The icon near the clock, the key combination and what happens after it.</summary>
-internal sealed class App(bool demo, bool updated) : Application
+internal sealed class App(bool demo, bool updated, Services? services = null) : Application
 {
     private readonly HintScene hint = new();
     private TrayIcon? tray;
     private TrayMenu? menu;
     private MainWindow? window;
     private TextWindow? text;
-    private bool busy, closing;
+    private bool busy, closing, wanted;
     private Listener? listener;
 
     internal AppSettings Settings { get; private set; } = new();
     internal Keyboard Keys { get; private set; } = null!;
-    internal Services Services { get; private set; } = null!;
+    internal Services Services { get; private set; } = services!;
     internal Theme Theme { get; private set; } = null!;
     internal bool Demo => demo;
 
@@ -41,7 +41,7 @@ internal sealed class App(bool demo, bool updated) : Application
         Speech.Choose(AppSettings.Choice<LanguageChoice>(Settings.Language));
         Theme = Dress(this, Settings);
         Animations.User = Settings.Animation;
-        Services = new Services(demo, () => Settings.CheckUpdates);
+        Services.Daily = () => Settings.CheckUpdates;
         // The old copy started with Windows, now this one does it.
         if (first && other != null && Services.Install.CanInstall) StartupRegistration.SetEnabled(true);
         if (first && !demo)
@@ -51,9 +51,9 @@ internal sealed class App(bool demo, bool updated) : Application
         }
         DispatcherUnhandledException += (_, error) =>
         {
-            Services.Log("crash", error.Exception);
             hint.Close();
             error.Handled = tray != null; // Once it lives near the clock, one failed action does not end it.
+            if (error.Handled) Services.Log(Crash.Operation, error.Exception); // Otherwise Crash.Watch writes it.
         };
 
         Keys = new Keyboard(Fix, hint.Dismiss);
@@ -65,9 +65,14 @@ internal sealed class App(bool demo, bool updated) : Application
         Services.Checked += Fill;
         Speech.Changed += () => { tray.Update(Speech.Text("iris.tip")); Fill(); };
         Fill();
-        if (Services.Install.TakeResult(updated) is var (version, problem))
-            hint.Say(problem ?? Speech.Text("iris.updated", version.Product, version.Build), SelectedText.Mouse);
-        if (first || demo) ShowSettings();
+        var result = Services.Install.TakeResult(updated);
+        if (result?.Error is { } problem)
+        {
+            ShowSettings();
+            Window.UpdateFailed(problem);
+        }
+        else if (result?.Version is { } version) hint.Say(Speech.Text("iris.updated", version.Product, version.Build), SelectedText.Mouse);
+        if (first || demo || wanted) ShowSettings();
         Services.CheckDaily();
     }
 
@@ -88,7 +93,7 @@ internal sealed class App(bool demo, bool updated) : Application
     /// <summary>For pictures: the look and the services without the keyboard and the icon near the clock.</summary>
     internal Theme Prepare()
     {
-        Services = new Services(true, () => Settings.CheckUpdates);
+        Services = new Services(demo: true) { Daily = () => Settings.CheckUpdates };
         return Theme = Dress(this, Settings);
     }
 
@@ -172,7 +177,12 @@ internal sealed class App(bool demo, bool updated) : Application
 
     internal void ShowSettings()
     {
-        if (tray == null && !Still || closing) return; // A second copy may ask before this one is ready.
+        if (closing) return;
+        if (tray == null && !Still) // A second copy may ask before this one is ready.
+        {
+            wanted = true;
+            return;
+        }
         Open(Window);
     }
 

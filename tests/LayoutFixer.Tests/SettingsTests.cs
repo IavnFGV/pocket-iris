@@ -75,7 +75,7 @@ public sealed class SettingsTests : IDisposable
     public void JournalNeverHoldsTheText()
     {
         Directory.CreateDirectory(AppFolder.Path);
-        var services = new Services(demo: true, () => false);
+        var services = new Services(demo: true);
         services.Log(new Correction("ghbdtn-secret", "привет-secret", "ru", null));
         try { throw new InvalidOperationException("secret"); }
         catch (Exception error) { services.Log("fix_layout", error); }
