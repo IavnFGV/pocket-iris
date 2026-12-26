@@ -50,6 +50,17 @@ jobs:
           elseif (-not $env:REPORT_HUB_UPLOAD_TOKEN) { throw 'REPORT_HUB_UPLOAD_TOKEN is not set' }
           ./package.ps1 -Build $build -Fast:($env:RELEASE -ne 'true')
           ./package.ps1 -Build ($build + 1) -Out dist/next -Fast # Only to check that this build can be updated.
+      # It covers the screen with the window, so not on a computer with people.
+      - name: No empty window at the opening
+        timeout-minutes: 8
+        run: python -X utf8 tests/first_frame.py dist/PocketIris/app/LayoutFixer.exe dist/frames
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: frames
+          path: dist/frames
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Install, update, uninstall
         timeout-minutes: 25
         shell: cmd

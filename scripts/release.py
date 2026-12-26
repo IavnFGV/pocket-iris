@@ -103,7 +103,7 @@ def publish(folder):
             raise SystemExit(f'{tag} is already published and will not be changed')
     elif 'release not found' in found.stderr.lower():
         run('gh', 'release', 'create', tag, '--verify-tag', '--draft', '--notes-file', str(notes),
-            '--title', f'Busy Iris {product()} (сборка {number():04d})')
+            '--title', f'Ирис – исправляет раскладку, {product()} (сборка {number():04d})')
     else:
         raise SystemExit('GitHub did not answer about the release, nothing is published')
     run('gh', 'release', 'upload', tag, str(setup), str(sums), '--clobber')  # Only a draft can get here.

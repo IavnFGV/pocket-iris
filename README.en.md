@@ -2,7 +2,7 @@
 <h1 align="center">Busy Iris</h1>
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-Fixes text typed in the wrong keyboard layout: `ghbdtn` becomes “привет”. A program for Windows that lives as an icon near the clock. It was called LayoutFixer, then Pocket Iris; the file of the installer keeps that name.
+Busy Iris fixes the keyboard layout: you typed `ghbdtn`, it becomes “привет”. A program for Windows that lives as an icon near the clock. It was called LayoutFixer, then Pocket Iris; the file of the installer keeps that name.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/hint-dark.png">
@@ -54,8 +54,8 @@ The cross only hides the window, and the text in “Correct by hand” stays whi
 
 ## Updates, feedback and your texts
 
-- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. It asks GitHub for the list of versions and nothing else: after the start, once a day and when you open this page. Its own checks can be turned off there. It downloads and installs only when you press the button. While the new version is being installed, a small window shows the share and an iris that gathers petal by petal. If it fails, the earlier version opens again, says why and offers a report.
-- **Write to the developer:** a message is sent only when you press the button, and you see everything in it first. If it cannot be sent, an archive is saved to the disk.
+- **Update:** the program shows the installed version, the new one and what has changed, with a button to update. It asks GitHub (`api.github.com`, downloads from `github.com`) for the list of versions and nothing else: after the start, once a day and when you open this page. Its own checks can be turned off there. It downloads and installs only when you press the button. While the new version is being installed, a small window shows the share and an iris that gathers petal by petal. If it fails, the earlier version opens again, says why and offers a report.
+- **Write to the developer:** a message is sent only when you press the button, to the server of the developer `report-hub-178-104-84-123.nip.io`. It has your words, the contact and screenshots if you added them, the versions of the program and Windows, a random number of the installation, the journal, the records of Windows about crashes of the program and, after a failed update, the journal of the installer. You see all of it before sending. If it cannot be sent, an archive is saved to the disk.
 - **If Busy Iris has crashed or hangs:** after a crash a window opens where you can update and write to the developer. The same window comes from another start when Busy Iris already runs but does not answer for 15 seconds.
 - **What you type** is remembered only if you agreed: the last letters, in memory, until `Enter`, a click, an arrow key or another window. A password you type stays in memory until then too. It is off by default.
 - **Texts** are not saved and not sent anywhere. The journal holds when Busy Iris started and ended, what is chosen in the settings, the screens and layouts, the length of a corrected text and how other programs have answered. Texts, the letters of your table, paths and names are not there. LayoutFixer 0.6 wrote the texts themselves to `layoutfixer.log` in the user's folder; you can delete that file in the section “Correction”.
