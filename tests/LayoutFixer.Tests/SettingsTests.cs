@@ -9,11 +9,11 @@ public sealed class SettingsTests : IDisposable
 {
     private readonly string before = AppFolder.Path, work = Directory.CreateTempSubdirectory("layoutfixer-").FullName;
 
-    public SettingsTests() => AppFolder.Path = Path.Combine(work, "data");
+    public SettingsTests() => AppFolder.Usual = AppFolder.Path = Path.Combine(work, "data");
 
     public void Dispose()
     {
-        AppFolder.Path = before;
+        AppFolder.Usual = AppFolder.Path = before;
         Directory.Delete(work, true);
     }
 
@@ -76,12 +76,13 @@ public sealed class SettingsTests : IDisposable
     {
         Directory.CreateDirectory(AppFolder.Path);
         var services = new Services(demo: true);
-        services.Log(new Correction("ghbdtn-secret", "привет-secret", "ru", null));
+        services.Log(new Correction("ghbdtn-secret", "привет-secret", "secret", null), "typed", 0);
         try { throw new InvalidOperationException("secret"); }
         catch (Exception error) { services.Log("fix_layout", error); }
         var journal = File.ReadAllText(AppFolder.Of("events.jsonl"));
         Assert.DoesNotContain("secret", journal);
         Assert.Contains("\"length\":13", journal);
+        Assert.Contains("\"layout\":\"own\"", journal); // The user may have named it.
         Assert.Contains("InvalidOperationException", journal);
         Assert.Contains(nameof(JournalNeverHoldsTheText), journal);
     }

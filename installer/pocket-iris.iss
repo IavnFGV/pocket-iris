@@ -85,7 +85,7 @@ Name: "{group}\{cm:Iris}"; Filename: "{app}\app\LayoutFixer.exe"
 Name: "{group}\{cm:Demo}"; Filename: "{app}\app\LayoutFixer.exe"; Parameters: "--demo"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LayoutFixer"; ValueData: """{app}\app\LayoutFixer.exe"""; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LayoutFixer"; ValueData: """{app}\app\LayoutFixer.exe"" --with-windows"; Tasks: autostart
 
 [Run]
 Filename: "{app}\app\LayoutFixer.exe"; Description: "{cm:Show}"; Flags: postinstall nowait skipifsilent
@@ -175,7 +175,7 @@ begin
   if Step <> usUninstall then exit;
   { Another copy of the program may have its own line there. }
   if RegQueryStringValue(HKCU, RunKey, 'LayoutFixer', Command) and
-    (CompareText(Command, '"' + ExpandConstant('{app}\app\LayoutFixer.exe') + '"') = 0) then
+    (Pos(Lowercase('"' + ExpandConstant('{app}\app\LayoutFixer.exe') + '"'), Lowercase(Command)) = 1) then
     RegDeleteValue(HKCU, RunKey, 'LayoutFixer');
 end;
 

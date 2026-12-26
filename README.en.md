@@ -58,7 +58,7 @@ The cross only hides the window, and the text in “Correct by hand” stays whi
 - **Write to the developer:** a message is sent only when you press the button, and you see everything in it first. If it cannot be sent, an archive is saved to the disk.
 - **If Busy Iris has crashed or hangs:** after a crash a window opens where you can update and write to the developer. The same window comes from another start when Busy Iris already runs but does not answer for 15 seconds.
 - **What you type** is remembered only if you agreed: the last letters, in memory, until `Enter`, a click, an arrow key or another window. A password you type stays in memory until then too. It is off by default.
-- **Texts** are not saved and not sent anywhere. The journal holds only the time, the length of the text and the layout. LayoutFixer 0.6 wrote the texts themselves to `layoutfixer.log` in the user's folder; you can delete that file in the section “Correction”.
+- **Texts** are not saved and not sent anywhere. The journal holds when Busy Iris started and ended, what is chosen in the settings, the screens and layouts, the length of a corrected text and how other programs have answered. Texts, the letters of your table, paths and names are not there. LayoutFixer 0.6 wrote the texts themselves to `layoutfixer.log` in the user's folder; you can delete that file in the section “Correction”.
 
 ## Why Iris
 

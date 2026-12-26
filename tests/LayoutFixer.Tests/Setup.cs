@@ -9,7 +9,7 @@ internal static class Setup
     [ModuleInitializer]
     internal static void OwnFolder()
     {
-        AppFolder.Path = Path.Combine(Path.GetTempPath(), "layoutfixer-tests-" + Environment.ProcessId);
+        AppFolder.Usual = AppFolder.Path = Path.Combine(Path.GetTempPath(), "layoutfixer-tests-" + Environment.ProcessId);
         BusyGarden.Wpf.Speech.Load(typeof(App).Assembly);
     }
 }

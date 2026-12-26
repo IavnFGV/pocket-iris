@@ -51,6 +51,14 @@ internal static class KeyboardLayout
         }
     }
 
+    /// <summary>The languages of the keyboards in Windows as its numbers: "0409 0419".</summary>
+    internal static string Installed()
+    {
+        var layouts = new IntPtr[GetKeyboardLayoutList(0, null)];
+        GetKeyboardLayoutList(layouts.Length, layouts);
+        return string.Join(' ', layouts.Select(layout => unchecked((ushort)layout.ToInt64()).ToString("X4")));
+    }
+
     internal static IntPtr Of(IntPtr window) => GetKeyboardLayout(GetWindowThreadProcessId(window, IntPtr.Zero));
 
     internal static ushort? LanguageOf(string layout) => layout.Trim().ToLowerInvariant() switch

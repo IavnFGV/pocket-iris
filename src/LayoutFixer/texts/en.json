@@ -79,7 +79,7 @@
   "reset.start-same": "Starting with Windows will stay as it is now.",
   "reset.yes": "Restore the settings",
   "reset.no": "Keep mine",
-  "feedback.journal": "The journal has times, the length of a text and the layout. The text itself is not there.",
+  "feedback.journal": "The journal has starts and ends, the chosen settings, the screens and keyboard layouts of Windows, the length of a corrected text, how other programs and the network have answered. The texts themselves, the letters of your table, paths and names are not there.",
   "about.purpose": "Fixes the keyboard layout: “ghbdtn” becomes “привет”.",
   "about.story": "In Greek myths Iris is the goddess of the rainbow and the messenger of the gods, she carried words between heaven and earth. In Greek iris is both the rainbow and the flower. The program carries words between two worlds too, only these are keyboard layouts. Its hero is the yellow heart of the flower: it becomes a text cursor, passes along the word and corrects it.",
   "about.network": "The program asks GitHub for the list of versions: after the start, once a day and on the Update page. Its own checks can be turned off there. It downloads a new version from there only when you press the button. A message to the developer goes to their server, also only when you press the button. Your texts are not sent anywhere.",
