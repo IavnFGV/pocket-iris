@@ -8,6 +8,13 @@ internal static class AppFolder
     internal static string Path { get; set; } = System.IO.Path.Combine(
         Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? System.IO.Path.GetTempPath(), "LayoutFixer"); // The test of the installer gives its own folder.
 
+    /// <summary>The folder of a usual start: its journal goes into a report from the demo too.</summary>
+    internal static string Usual { get; set; } = Path;
+
+    /// <summary>Another word for each folder of a trial (LOCALAPPDATA): such a copy works beside the installed one. Empty for the usual folder.</summary>
+    internal static string Mark => string.Equals(Usual, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LayoutFixer"), StringComparison.OrdinalIgnoreCase) ? ""
+        : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Usual.ToUpperInvariant())))[..16];
+
     internal static string Of(string name) => System.IO.Path.Combine(Path, name);
 
     /// <summary>Up to version 0.6 the files lay beside the program. Takes copies of them once, the old ones stay.</summary>

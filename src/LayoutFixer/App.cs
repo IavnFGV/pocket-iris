@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Interop;
 using LayoutFixer.Hint;
@@ -5,6 +6,7 @@ using LayoutFixer.Screens;
 using LayoutFixer.Windows32;
 using BusyGarden.Support;
 using BusyGarden.Wpf;
+using Microsoft.Win32;
 
 namespace LayoutFixer;
 
@@ -33,7 +35,9 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (Still) return;
-        var other = StartupRegistration.OtherCopy();
+        var own = AppFolder.Mark != ""; // A trial with its own data leaves the installed copy alone.
+        var other = own ? null : StartupRegistration.OtherCopy();
+        if (!demo && !own) StartupRegistration.Renew();
         var first = AppFolder.MoveIn(demo ? [] : other == null ? [AppContext.BaseDirectory] : [AppContext.BaseDirectory, other]);
         TranslITMap.Reload();
         Settings = AppSettings.Load();
@@ -74,6 +78,44 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
         else if (result?.Version is { } version) hint.Say(Speech.Text("iris.updated", version.Product, version.Build), SelectedText.Mouse);
         if (first || demo || wanted) ShowSettings();
         Services.CheckDaily();
+        Services.Run.Ready();
+        AppSettings.Saved = TranslITMap.Saved = TellState;
+        TellState();
+        var dark = Theme.Dark;
+        Task.Run(() => Services.Run.Add("place", null, Place.Look(dark)));
+        SystemEvents.PowerModeChanged += Slept;
+        SystemEvents.SessionSwitch += Locked;
+        SystemEvents.DisplaySettingsChanged += Rearranged;
+        SessionEnding += (_, _) => Services.Run.Exit("windows");
+    }
+
+    /// <summary>What is chosen, by name: only choices and numbers. See docs/repeat.md.</summary>
+    private void TellState()
+    {
+        if (closing || Still) return;
+        var usual = new AppSettings();
+        Services.Run.State(
+            ("settings", AppSettings.Found), ("keys", (Settings.HotkeyModifiers, Settings.HotkeyVk) == (usual.HotkeyModifiers, usual.HotkeyVk) ? "usual" : "own"),
+            ("keys_work", demo ? "demo" : Keys.Registered), ("show_hint", Settings.ShowHint), ("listen", Settings.Listen), ("listen_length", Settings.ListenLength),
+            ("animation", Settings.Animation), ("theme", Theme.Choice.ToString()), ("pair", Theme.Pair.Id), ("language", Speech.Choice.ToString()),
+            ("check_updates", Settings.CheckUpdates), ("with_windows", StartupRegistration.IsEnabled()),
+            ("table", TranslITMap.SpoiledFilePath != null ? "broken" : TranslITMap.Usual ? "usual" : "own"),
+            ("layouts", TranslITMap.Layouts.Count), ("rows", TranslITMap.Map.Count), ("to_layout", TranslITMap.Told(TranslITMap.TargetLayout) ?? "auto"));
+    }
+
+    private void Slept(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.StatusChange) Services.Run.Add("system", null, ("what", e.Mode == PowerModes.Suspend ? "sleeps" : "woke"));
+    }
+
+    private void Locked(object sender, SessionSwitchEventArgs e) => Services.Run.Add("system", null, ("what", e.Reason.ToString()));
+    private void Rearranged(object? sender, EventArgs e) => Services.Run.Add("system", null, ("what", "screens"), ("screens", Place.Screens()));
+
+    /// <summary>The program ends. The first reason is kept.</summary>
+    internal void End(string why)
+    {
+        Services.Run.Exit(why);
+        Shutdown();
     }
 
     /// <summary>The icons only Iris needs, icons.json. A window takes them by name, so they come before the first one.</summary>
@@ -100,6 +142,10 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
     protected override void OnExit(ExitEventArgs e)
     {
         closing = true;
+        AppSettings.Saved = TranslITMap.Saved = null;
+        SystemEvents.PowerModeChanged -= Slept;
+        SystemEvents.SessionSwitch -= Locked;
+        SystemEvents.DisplaySettingsChanged -= Rearranged;
         window?.Stop();
         Services?.Dispose();
         hint.Close();
@@ -109,7 +155,12 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
     }
 
     /// <summary>The demo leaves the keys to the real program.</summary>
-    internal bool Register() => demo || Keys.Register(Settings.HotkeyModifiers, Settings.HotkeyVk);
+    internal bool Register()
+    {
+        var works = demo || Keys.Register(Settings.HotkeyModifiers, Settings.HotkeyVk);
+        if (tray != null) TellState();
+        return works;
+    }
 
     /// <summary>Remembering begins, ends or gets another length, as the settings say.</summary>
     internal void Listen()
@@ -145,6 +196,7 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
         Speech.Choose(LanguageChoice.System);
         Fill();
         window?.Refresh();
+        TellState();
     }
 
     internal static string AboutListening(int length) => Speech.Text("listen.about", length);
@@ -168,7 +220,7 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
             Settings.Listen ? new(Speech.Text("menu.forget"), () => Listen(false)) { Icon = "forget" }
                 : new(Speech.Text("menu.remember"), AskToListen) { Icon = "remember" },
             new(Speech.Text("menu.settings"), ShowSettings) { Icon = "settings", Dot = Services.HasUpdate ? Speech.Text("menu.new-version") : null },
-            new(Speech.Text("menu.exit"), Shutdown) { Separated = true },
+            new(Speech.Text("menu.exit"), () => End("person")) { Separated = true },
         ];
     }
 
@@ -213,7 +265,10 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
             // In our own window there is nothing to copy: it corrects at once.
             if (text != null && new WindowInteropHelper(text).Handle is var own && own != IntPtr.Zero && own == KeyboardLayout.GetForegroundWindow()) { text.Poke(); return; }
             var window = KeyboardLayout.GetForegroundWindow();
-            var selected = await SelectedText.FindAsync(TimeSpan.FromMilliseconds(600));
+            var since = Stopwatch.GetTimestamp();
+            var (selected, outcome) = await SelectedText.FindAsync(TimeSpan.FromMilliseconds(600));
+            Services.Run.Work("ask_selection", outcome, since, failed: char.IsUpper(outcome[0]));
+            since = Stopwatch.GetTimestamp();
             if (closing) return;
             if (selected == SelectedText.Password)
             {
@@ -224,7 +279,7 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
             if (selected == null && listener is { } typed && !string.IsNullOrWhiteSpace(typed.Phrase))
             {
                 var done = await Corrector.Typed(typed);
-                Services.Log(done);
+                Services.Log(done, "typed", since);
                 if (closing) return;
                 if (done.Corrected == null) hint.Say(Speech.Text("hint.not-replaced"), mouse);
                 else if (Settings.ShowHint) hint.Correct(done.Text!, done.Corrected, Speech.Text("hint.corrected"), null, mouse, keys: false);
@@ -233,7 +288,7 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
             if (selected?.Replace is { } replace)
             {
                 var done = await Corrector.InPlace(selected.Text, replace, window);
-                Services.Log(done);
+                Services.Log(done, "in_place", since);
                 if (closing) return;
                 if (done.Corrected != null)
                 {
@@ -244,10 +299,13 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
             // The clipboard is changed only after a yes.
             if (selected != null)
                 Ask(selected.Text, Speech.Text("hint.not-in-place"), Speech.Text("hint.put-into-clipboard"));
-            else if (ClipboardText.Get() is { } copied && !string.IsNullOrWhiteSpace(copied))
-                Ask(copied, Speech.Text("hint.nothing-selected"), Speech.Text("hint.correct-clipboard"));
             else
-                hint.Say(Speech.Text("hint.select-or-copy", Settings.HotkeyDisplayName()), mouse);
+            {
+                var copied = ClipboardText.Get();
+                Services.Run.Work("read_clipboard", string.IsNullOrWhiteSpace(copied) ? "no_text" : "text", since);
+                if (!string.IsNullOrWhiteSpace(copied)) Ask(copied, Speech.Text("hint.nothing-selected"), Speech.Text("hint.correct-clipboard"));
+                else hint.Say(Speech.Text("hint.select-or-copy", Settings.HotkeyDisplayName()), mouse);
+            }
 
             void Ask(string text, string reason, string question) => hint.Ask(Question(text, reason, question), mouse, () => ToClipboard(text, mouse));
         }
@@ -263,8 +321,9 @@ internal sealed class App(bool demo, bool updated, Services? services = null) : 
         if (closing) return;
         try
         {
+            var since = Stopwatch.GetTimestamp();
             var done = Corrector.ToClipboard(text);
-            Services.Log(done);
+            Services.Log(done, "clipboard", since);
             if (done.Corrected == null)
                 hint.Say(Speech.Text("hint.clipboard-busy"), mouse);
             else if (Settings.ShowHint)

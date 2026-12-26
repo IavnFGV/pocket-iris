@@ -19,16 +19,23 @@ internal static class SelectedText
     internal static readonly Selection Password = new("", null, null);
 
     /// <summary>Asks in the background: the other program may answer slowly or never.</summary>
-    internal static async Task<Selection?> FindAsync(TimeSpan patience)
+    /// <returns>And for the journal how it has ended.</returns>
+    internal static async Task<(Selection? Found, string Outcome)> FindAsync(TimeSpan patience)
     {
-        if (Interlocked.Exchange(ref asking, 1) == 1) return null; // The previous question is still without an answer.
+        if (Interlocked.Exchange(ref asking, 1) == 1) return (null, "StillAsking"); // The previous question is still without an answer.
         var question = Task.Run(() =>
         {
-            try { return Find(); }
-            catch (Exception) { return null; } // Anything may come from another program.
+            try
+            {
+                var (answer, delay) = Bench.Of("selection");
+                if (delay > TimeSpan.Zero) Thread.Sleep(delay);
+                var found = answer switch { null => Find(), "password" => Password, "fixed" => new("ghbdtn", null, null), _ => null };
+                return (found, found == null ? "none" : found == Password ? "password" : found.Replace == null ? "fixed" : "replaceable");
+            }
+            catch (Exception error) { return ((Selection?)null, error.GetType().Name); } // Anything may come from another program.
             finally { Volatile.Write(ref asking, 0); }
         });
-        return await Task.WhenAny(question, Task.Delay(patience)) == question ? await question : null;
+        return await Task.WhenAny(question, Task.Delay(patience)) == question ? await question : (null, "Timeout");
     }
 
     private static Selection? Find()

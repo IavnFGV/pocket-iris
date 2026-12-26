@@ -11,6 +11,12 @@ public sealed class AppSettings
 
     /// <summary>Raised when an older version would read the file wrongly. A file without the number is as old as the first ones.</summary>
     internal const int Known = 1;
+
+    /// <summary>For the journal: "read", "new" when there was no file, "broken" when it was put aside, "closed" when the disk did not give it.</summary>
+    internal static string Found { get; private set; } = "new";
+    /// <summary>The choices have changed.</summary>
+    internal static Action? Saved { get; set; }
+
     public int Schema { get; set; } = Known;
 
     public int HotkeyModifiers { get; set; } = Control | Alt;
@@ -34,14 +40,21 @@ public sealed class AppSettings
         try
         {
             var file = AppFolder.Of("settings.json");
+            Found = "new";
             if (!File.Exists(file)) return new();
+            Found = "read";
             if (Read(File.ReadAllText(file)) is { } settings) return settings;
+            Found = "broken";
             AppFolder.PutAside("settings.json");
             var usual = new AppSettings();
             usual.Save(); // Without the file the next start would be taken for the very first one.
             return usual;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Found = "closed";
+            return new();
+        }
     }
 
     /// <returns>Null for a spoiled file and for a file of a newer version: the next Save would wipe what is new in it.</returns>
@@ -53,6 +66,12 @@ public sealed class AppSettings
 
     /// <returns>False when the disk did not take it: the choice lasts until the program ends.</returns>
     public bool Save()
+    {
+        try { return Write(); }
+        finally { Saved?.Invoke(); }
+    }
+
+    private bool Write()
     {
         try
         {

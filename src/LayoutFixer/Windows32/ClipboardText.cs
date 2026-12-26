@@ -9,6 +9,7 @@ internal static class ClipboardText
 
     internal static string? Get()
     {
+        if (Bench.Of("clipboard").Answer != null) return null;
         if (!IsClipboardFormatAvailable(UnicodeText)) return null;
         string? text = null;
         Open(() =>
@@ -26,6 +27,7 @@ internal static class ClipboardText
     /// <returns>False when the clipboard did not take the text, for example it was busy all the time.</returns>
     internal static bool Set(string text)
     {
+        if (Bench.Of("clipboard").Answer != null) return false;
         // The memory first: if there is none, the clipboard keeps what it had.
         var bytes = System.Text.Encoding.Unicode.GetBytes(text + "\0");
         var handle = GlobalAlloc(Moveable, (UIntPtr)bytes.Length);

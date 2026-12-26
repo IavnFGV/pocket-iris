@@ -35,6 +35,7 @@ internal sealed class Keyboard : IDisposable
     internal bool Register(int modifiers, int key)
     {
         Release();
+        if (Bench.Of("keys").Answer == "taken") return false;
         return Registered = RegisterHotKey(source.Handle, 1, modifiers | NoRepeat, key); // Held keys would correct the text back and forth.
     }
 

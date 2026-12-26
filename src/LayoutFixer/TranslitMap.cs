@@ -21,6 +21,22 @@ public static class TranslITMap
     /// <summary>The spoiled table of the user while the usual one works instead of it.</summary>
     internal static string? SpoiledFilePath => AppFolder.InsteadOf(FileName);
 
+    /// <summary>The table or the chosen layout has changed.</summary>
+    internal static Action? Saved { get; set; }
+
+    /// <summary>For the journal: whether it is the table the program came with. Never its letters.</summary>
+    internal static bool Usual
+    {
+        get
+        {
+            var (layouts, map) = Default();
+            return layouts.SequenceEqual(Layouts) && map.Count == Map.Count && map.Zip(Map).All(pair => pair.First.SequenceEqual(pair.Second));
+        }
+    }
+
+    /// <summary>For the journal: the user may have named a layout themselves, so only a known name is told.</summary>
+    internal static string? Told(string? layout) => layout == null ? null : layout is "ru" or "en" or "uk" ? layout : "own";
+
     static TranslITMap() => Reload();
 
     public static void Reload()
@@ -88,12 +104,19 @@ public static class TranslITMap
             );
 
         File.WriteAllText(ConfigPath, json);
+        Saved?.Invoke();
     }
 
     /// <summary>Save is separate: the page tells the user if the disk did not take it.</summary>
     public static void ResetToDefaultInMemory() => LoadDefault();
 
     static void LoadDefault()
+    {
+        TargetLayout = null;
+        (Layouts, Map) = Default();
+    }
+
+    static (List<string>, List<string[]>) Default()
     {
         const string ru =
             "ёйцукенгшщзхъфывапролджэячсмитьбю";
@@ -114,10 +137,7 @@ public static class TranslITMap
 
         _ = ru;
         _ = uk;
-        TargetLayout = null;
-        Layouts = new List<string> { "ru", "en", "uk" };
-
-        Map = new List<string[]>();
+        var map = new List<string[]>();
 
         int len = Math.Min(
             ruKeys.Length,
@@ -126,7 +146,7 @@ public static class TranslITMap
 
         for (int i = 0; i < len; i++)
         {
-            Map.Add(
+            map.Add(
                 new[]
                 {
                     ruKeys[i].ToString(),
@@ -135,6 +155,8 @@ public static class TranslITMap
                 }
             );
         }
+
+        return (new List<string> { "ru", "en", "uk" }, map);
     }
 
     // Auto-detects source layout (most matching chars), maps to next layout column.

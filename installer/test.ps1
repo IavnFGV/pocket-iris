@@ -21,7 +21,8 @@ $menu = [Environment]::GetFolderPath('Programs')
 $names = 'Busy Iris', (-join [char[]](0x418, 0x440, 0x438, 0x441)) # The language of Windows decides.
 $oldData = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = "$work\data"
-$demoData = "$env:LOCALAPPDATA\LayoutFixer\demo"
+$data = "$env:LOCALAPPDATA\LayoutFixer"
+$demoData = "$data\demo"
 $window = $worker = $stranger = $second = $null
 # With the UTF-8 code page Windows PowerShell starts the input of every program with a byte order mark.
 [Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
@@ -67,7 +68,7 @@ function Test-Memory($Process) {
     }
     Check ($most -le 1.1 * $first) ('memory at rest: the most is {0:+0.0;-0.0;0.0} % in ten minutes' -f (100 * ($most / $first - 1)))
 }
-function Get-Journal { Get-Content "$demoData\events.jsonl" -Raw -Encoding UTF8 }
+function Get-Journal { Get-Content "$data\events.jsonl" -Raw -Encoding UTF8 }
 function Start-Iris { $process = Start-Process $exe '--demo' -PassThru; $null = $process.Handle; Wait-Window $process 'the program is on the screen'; $process }
 # As UpdateInstall of the common code does it.
 function Start-Worker($Parent) {
@@ -95,8 +96,9 @@ function Read-Worker { $line = $worker.StandardOutput.ReadLineAsync(); if (-not 
 try {
     Check ((Install $setup '/TASKS=autostart') -eq 0) 'installs silently'
     Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith((Get-Version $setup))) 'the version is right'
-    Check ((Get-ItemProperty $runKey).LayoutFixer -eq "`"$exe`"") 'it will start together with Windows'
+    Check ((Get-ItemProperty $runKey).LayoutFixer.StartsWith("`"$exe`"")) 'it will start together with Windows'
     Check (Test-Path "$app\app\licenses\Onest-OFL.txt") 'the licence of the font is there'
+    $quiet = (Get-Content "$app\installer\update.ps1" -Raw) -match 'APP_UPDATE_EXTRA' # Up to 0.9 the script of the program itself showed the installer, and the journal knew less.
 
     # The work itself with the real keys: a copied text, Ctrl+Alt+F8, the corrected text in the clipboard.
     $window = Start-Process $exe -PassThru
@@ -117,6 +119,10 @@ try {
     $journal = Get-Content "$env:LOCALAPPDATA\LayoutFixer\events.jsonl" -Raw -Encoding UTF8
     $journal | Out-Host
     Check ($journal -match 'fix_layout' -and $journal -notmatch 'crash|ghbdtn' -and -not $journal.Contains($hello)) 'the journal knows about it, but not the text'
+    if ($quiet) {
+        Check (-not ('start', 'ready', 'state', 'place', 'ask_selection' | Where-Object { $journal -notmatch "`"operation`":`"$_`"" })) 'the journal tells about the start, the choices, the place and the work'
+        Check (-not ($work, $env:USERNAME, $env:COMPUTERNAME | Where-Object { $journal -match [regex]::Escape($_) })) 'and has neither paths nor names'
+    }
     [void]$window.CloseMainWindow()
     foreach ($i in 1..40) { $window.Refresh(); if ($window.MainWindowHandle -eq [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 250 }
     Check (-not $window.HasExited -and $window.MainWindowHandle -eq [IntPtr]::Zero) 'the cross only hides the window'
@@ -130,6 +136,7 @@ try {
     if ($Calm) { Test-Processor $window 'the window is hidden' }
     if ($Memory) { Test-Memory $window }
     Leave $window 'it leaves when the installer asks, with the window hidden'
+    if ($quiet) { Check ((Get-Journal) -match '"why":"installer"') 'and the journal tells why' }
 
     '{"HotkeyModifiers":6,"HotkeyVk":120}' | Set-Content "$demoData\settings.json" -Encoding ASCII
     'old' | Set-Content "$app\app\old-module.dll"
@@ -149,7 +156,6 @@ try {
     $id = [BitConverter]::ToString($digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($app.ToUpperInvariant()))).Replace('-', '')
     $receipt = "$demoData\updates\result-$id.txt"
     $progress = [IO.Path]::ChangeExtension($receipt, '.progress')
-    $quiet = (Get-Content "$app\installer\update.ps1" -Raw) -match 'APP_UPDATE_EXTRA' # Up to 0.9 the script of the program itself showed the installer.
     $worker = Start-Worker $window
     Check ((Read-Worker) -eq 'READY') 'the updater has checked the installer'
     $worker.StandardInput.WriteLine('GO')
@@ -186,7 +192,7 @@ try {
     $links = @($names | ForEach-Object { "$menu\$_" } | Where-Object { Test-Path $_ } | Get-ChildItem -Filter *.lnk)
     Check ($links.Count -eq 2 -and -not (Test-Path "$menu\Pocket Iris")) 'the shortcuts have the new name and no doubles'
     Check ((Get-Content "$demoData\settings.json" -Raw) -match '"HotkeyVk":\s*120') 'settings are kept'
-    Check ((Get-ItemProperty $runKey).LayoutFixer -eq "`"$exe`"") 'the choice about Windows start is kept'
+    Check ((Get-ItemProperty $runKey).LayoutFixer.StartsWith("`"$exe`"")) 'the choice about Windows start is kept'
 
     # The first copy hangs: the second waits for its answer, says so and leaves the first alone.
     $native = Add-Type -PassThru -Name Native -Namespace Iris -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);'
@@ -237,7 +243,7 @@ try {
 }
 catch {
     Get-Content "$work\setup.log" -Tail 40 -ErrorAction SilentlyContinue | Out-Host
-    Get-Content "$demoData\events.jsonl" -Tail 10 -ErrorAction SilentlyContinue | Out-Host
+    Get-Content "$data\events.jsonl" -Tail 10 -ErrorAction SilentlyContinue | Out-Host
     throw
 }
 finally {

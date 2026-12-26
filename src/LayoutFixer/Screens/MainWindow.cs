@@ -41,6 +41,12 @@ internal sealed class MainWindow : BusyGardenWindow
             Daily = () => Settings.CheckUpdates, DailyChosen = on => { Settings.CheckUpdates = on; Settings.Save(); },
         });
         updates.Checked += services.Told;
+        var loading = false;
+        updates.Progressed += (_, state) =>
+        {
+            if (state == DownloadState.Running && !loading) services.Run.Add("update_download_start", null);
+            loading = state == DownloadState.Running;
+        };
         Keep(() => feedback.Connect(services.Feedback, Speech.Text("feedback.journal")));
 
         Moves.SetPages(pages, true);

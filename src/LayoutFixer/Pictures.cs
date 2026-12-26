@@ -27,7 +27,7 @@ internal static class Pictures
 
     internal static int Make(string folder)
     {
-        AppFolder.Path = Path.Combine(Path.GetTempPath(), "pocket-iris-pictures");
+        AppFolder.Usual = AppFolder.Path = Path.Combine(Path.GetTempPath(), "pocket-iris-pictures");
         Directory.CreateDirectory(folder);
         var app = new App(demo: true, updated: false) { Still = true };
         var code = 0;
